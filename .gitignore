@@ -1,0 +1,13 @@
+# saída do build
+dist/
+*.exe
+src/app.ico
+
+# dados do usuário (nunca versionar)
+logos/
+perfis/
+backups/
+jogos.xml
+estado.xml
+doacao.txt
+*.old
