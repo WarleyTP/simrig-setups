@@ -21,7 +21,8 @@
 - **Setups por jogo e por equipamento**: ex. *T818 + SF1000*, *R16 Ultra + KS Pro*, cada um com o logo da marca.
 - **Carregar com um clique**: copia o mapeamento salvo para os arquivos do jogo. Antes, faz **backup automático** do que estava lá.
 - **Avisa se o jogo estiver aberto** (o jogo regravaria os controles ao sair).
-- **Copiar e renomear** setups para criar variações a partir de um existente; o selo **ALTERADO · SALVAR** grava os ajustes feitos no jogo.
+- **⟳ Atualizar e 🗑 Excluir** em cada setup: fez um ajuste fino no jogo? Um clique em **⟳** (ou no selo **EM USO · ⟳ ATUALIZAR**, ou no botão **⟳ Atualizar setup em uso**) grava a mudança no setup.
+- **Copiar e renomear** setups para criar variações a partir de um existente; o selo **ALTERADO · SALVAR** aparece quando o jogo tem ajustes ainda não salvos.
 - **Adicionar jogo** procura os jogos numa pasta ou partição e preenche tudo sozinho (nome, banner, processo e arquivos de controle).
 - **Importa** os perfis que você já tem no **Content Manager** (Assetto Corsa) e no **ACC**.
 - **10 idiomas**, **cor de destaque** configurável e logos das marcas (Thrustmaster, Moza, Fanatec, Logitech, Simagic, Simucube, Asetek, Cammus, PXN, Conspit, Turtle Beach, Heusinkveld…).
@@ -31,7 +32,7 @@
 | Jogo | Arquivos de controle |
 |---|---|
 | Le Mans Ultimate | `UserData\player\direct input.json`, `current controls.json` |
-| Assetto Corsa EVO | `Documentos\ACE\input_*` |
+| Assetto Corsa EVO | `Saved Games\ACE\input_*` (versões antigas: `Documentos\ACE`) |
 | Assetto Corsa Competizione | `Documentos\Assetto Corsa Competizione\Config\controls.json` |
 | Assetto Corsa | `Documentos\Assetto Corsa\cfg\controls.ini` |
 | KartKraft | `%LOCALAPPDATA%\project_k\Saved\Config\WindowsNoEditor\Input.ini` |
@@ -91,7 +92,8 @@ Use por sua conta e risco: o app sempre faz backup antes de trocar arquivos, mas
 **Features**
 - Setups per game and per hardware (e.g. *T818 + SF1000*, *R16 Ultra + KS Pro*), with brand logos.
 - One-click load with **automatic backup**; warns if the game is running.
-- **Copy and rename** setups; the **CHANGED · SAVE** badge stores adjustments made in the game.
+- **⟳ Update and 🗑 Delete** on every setup: fine-tuned something in the game? One click on **⟳** (or the **IN USE · ⟳ UPDATE** badge, or the **⟳ Update setup in use** button) stores it.
+- **Copy and rename** setups; the **CHANGED · SAVE** badge appears when the game has unsaved adjustments.
 - **Add game** scans a folder or drive and fills everything in (name, banner, process, control files).
 - **Imports** your existing **Content Manager** (Assetto Corsa) and **ACC** profiles.
 - **10 languages**, configurable **accent color**, brand logos for the main sim racing manufacturers.
