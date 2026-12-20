@@ -53,9 +53,10 @@ namespace SimRigSetups
                     f.Processes.Add("Le Mans Ultimate"); return true;
                 case "3058630":
                     f.Name = "Assetto Corsa EVO";
-                    f.Files.Add(Path.Combine(Docs, @"ACE\input_devices.inputdeviceconfiguration"));
-                    f.Files.Add(Path.Combine(Docs, @"ACE\input_keyboard.keyboardinputconfiguration"));
-                    f.Files.Add(Path.Combine(Docs, @"ACE\input_settings.inputsettings"));
+                    string ace = Store.AceDir();
+                    f.Files.Add(Path.Combine(ace, "input_devices.inputdeviceconfiguration"));
+                    f.Files.Add(Path.Combine(ace, "input_keyboard.keyboardinputconfiguration"));
+                    f.Files.Add(Path.Combine(ace, "input_settings.inputsettings"));
                     f.Processes.Add("AssettoCorsaEVO"); return true;
                 case "805550":
                     f.Name = "Assetto Corsa Competizione";

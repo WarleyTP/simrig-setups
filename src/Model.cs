@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Xml.Serialization;
 
 namespace SimRigSetups
@@ -88,6 +89,7 @@ namespace SimRigSetups
             else { Games = DefaultGames(); SaveGames(); }
             if (File.Exists(StateFile)) State = Load<AppState>(StateFile) ?? new AppState();
             if (ApplyImportDefaults()) SaveGames();
+            if (FixKnownPaths()) SaveGames();
             try { Scanner.EnsureDefaultArt(); } catch { }
         }
 
@@ -207,6 +209,40 @@ namespace SimRigSetups
             return m;
         }
 
+        // AC EVO: versões recentes gravam em "Saved Games\ACE" (antes era Documentos\ACE).
+        // Usa a pasta cujos controles foram gravados por último.
+        public static string AceDir()
+        {
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            string saved = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Saved Games");
+            string best = null; DateTime bt = DateTime.MinValue;
+            foreach (var d in new[] { Path.Combine(saved, "ACE"), Path.Combine(docs, "ACE") })
+            {
+                string f = Path.Combine(d, "input_devices.inputdeviceconfiguration");
+                try { if (File.Exists(f) && File.GetLastWriteTime(f) > bt) { bt = File.GetLastWriteTime(f); best = d; } } catch { }
+            }
+            return best ?? Path.Combine(saved, "ACE");
+        }
+
+        // jogos cujos arquivos de controle mudaram de lugar numa atualização do próprio jogo
+        public static List<string> PathFixes = new List<string>();
+        static bool FixKnownPaths()
+        {
+            bool changed = false;
+            string ace = null;
+            foreach (var g in Games)
+                for (int i = 0; i < g.Files.Count; i++)
+                {
+                    string f = g.Files[i] ?? "", dir = Path.GetDirectoryName(f) ?? "", fn = Path.GetFileName(f);
+                    if (!string.Equals(Path.GetFileName(dir), "ACE", StringComparison.OrdinalIgnoreCase) || !fn.StartsWith("input_", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (ace == null) ace = AceDir();
+                    if (string.Equals(dir.TrimEnd('\\'), ace.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue;
+                    g.Files[i] = Path.Combine(ace, fn); changed = true;
+                    if (!PathFixes.Contains(g.Name + "|" + ace)) PathFixes.Add(g.Name + "|" + ace);
+                }
+            return changed;
+        }
+
         static List<GameDef> DefaultGames()
         {
             string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
@@ -220,9 +256,10 @@ namespace SimRigSetups
             l.Add(lmu);
             var evo = new GameDef { Id = "acevo", Name = "Assetto Corsa EVO", Logo = "game_acevo.png", Header = "header_acevo.jpg" };
             evo.ProcessNames.Add("AssettoCorsaEVO");
-            evo.Files.Add(Path.Combine(docs, @"ACE\input_devices.inputdeviceconfiguration"));
-            evo.Files.Add(Path.Combine(docs, @"ACE\input_keyboard.keyboardinputconfiguration"));
-            evo.Files.Add(Path.Combine(docs, @"ACE\input_settings.inputsettings"));
+            string aceDir = AceDir();
+            evo.Files.Add(Path.Combine(aceDir, "input_devices.inputdeviceconfiguration"));
+            evo.Files.Add(Path.Combine(aceDir, "input_keyboard.keyboardinputconfiguration"));
+            evo.Files.Add(Path.Combine(aceDir, "input_settings.inputsettings"));
             l.Add(evo);
             var acc = new GameDef { Id = "acc", Name = "Assetto Corsa Competizione", Logo = "game_acc.png", Header = "header_acc.jpg" };
             acc.ProcessNames.Add("AC2-Win64-Shipping"); acc.ProcessNames.Add("acc");
@@ -337,6 +374,40 @@ namespace SimRigSetups
             return dup ? (idx + "_" + fn) : fn;
         }
 
+        // lê mesmo que o jogo, o OneDrive ou o antivírus esteja com o arquivo aberto
+        static byte[] ReadShared(string path)
+        {
+            for (int a = 0; ; a++)
+            {
+                try
+                {
+                    using (var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var ms = new MemoryStream()) { s.CopyTo(ms); return ms.ToArray(); }
+                }
+                catch (IOException) { if (a >= 5) throw; Thread.Sleep(300); }
+            }
+        }
+
+        // grava por cima (sem apagar a pasta antes: no OneDrive a exclusão pode terminar depois
+        // da cópia e levar os arquivos novos junto) e confere o que ficou gravado
+        static void WriteVerified(string dst, byte[] data)
+        {
+            for (int a = 0; ; a++)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                    if (File.Exists(dst)) File.SetAttributes(dst, FileAttributes.Normal);
+                    File.WriteAllBytes(dst, data);
+                    if (File.Exists(dst) && ReadShared(dst).SequenceEqual(data)) return;
+                }
+                catch (IOException) { if (a >= 5) throw; }
+                catch (UnauthorizedAccessException) { if (a >= 5) throw; }
+                if (a >= 5) throw new IOException("Não foi possível confirmar a gravação de " + dst);
+                Thread.Sleep(400);
+            }
+        }
+
         // copia os arquivos atuais do jogo para uma pasta; devolve os que não existiam
         static List<string> CopyGameFilesTo(GameDef g, string destFilesDir)
         {
@@ -344,11 +415,31 @@ namespace SimRigSetups
             Directory.CreateDirectory(destFilesDir);
             for (int i = 0; i < g.Files.Count; i++)
             {
-                string src = g.Files[i];
-                if (!File.Exists(src)) { missing.Add(src); continue; }
-                File.Copy(src, Path.Combine(destFilesDir, StoredName(g, i)), true);
+                string src = g.Files[i], dst = Path.Combine(destFilesDir, StoredName(g, i));
+                if (!File.Exists(src))
+                {
+                    missing.Add(src);
+                    if (File.Exists(dst)) { File.SetAttributes(dst, FileAttributes.Normal); File.Delete(dst); }
+                    continue;
+                }
+                WriteVerified(dst, ReadShared(src));
             }
             return missing;
+        }
+
+        // quantos arquivos o setup tem guardados (0 = setup vazio)
+        public static int StoredCount(GameDef g, ProfileMeta p)
+        {
+            string fd = Path.Combine(p.Folder, FilesSub); int n = 0;
+            for (int i = 0; i < g.Files.Count; i++)
+                if (File.Exists(Path.Combine(fd, StoredName(g, i))) || File.Exists(Path.Combine(fd, Path.GetFileName(g.Files[i])))) n++;
+            return n;
+        }
+
+        // o que está no jogo agora é exatamente o que está guardado no setup?
+        public static bool GameMatches(GameDef g, ProfileMeta p)
+        {
+            try { return StoredCount(g, p) > 0 && CurrentSignature(g) == ProfileSignature(g, p); } catch { return false; }
         }
 
         public static ProfileMeta CreateProfile(GameDef g, ProfileMeta meta, out List<string> missing)
@@ -369,7 +460,6 @@ namespace SimRigSetups
         public static List<string> UpdateProfileFromGame(GameDef g, ProfileMeta p)
         {
             string fd = Path.Combine(p.Folder, FilesSub);
-            if (Directory.Exists(fd)) Directory.Delete(fd, true);
             var missing = CopyGameFilesTo(g, fd);
             p.Updated = DateTime.Now;
             SaveMeta(p);
@@ -400,8 +490,7 @@ namespace SimRigSetups
                 if (!File.Exists(src)) continue;
                 string dst = g.Files[i];
                 Directory.CreateDirectory(Path.GetDirectoryName(dst));
-                if (File.Exists(dst)) File.SetAttributes(dst, FileAttributes.Normal);
-                File.Copy(src, dst, true);
+                WriteVerified(dst, ReadShared(src));
                 count++;
             }
             return count;
@@ -439,8 +528,8 @@ namespace SimRigSetups
         // ---------- comparação: o que está no jogo agora é igual a qual perfil? ----------
         static string HashFile(string path)
         {
-            using (var sha = SHA1.Create()) using (var s = File.OpenRead(path))
-                return BitConverter.ToString(sha.ComputeHash(s));
+            using (var sha = SHA1.Create())
+                return BitConverter.ToString(sha.ComputeHash(ReadShared(path)));
         }
         public static string CurrentSignature(GameDef g)
         {

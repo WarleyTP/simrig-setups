@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("SimRig Setups")]
 [assembly: AssemblyDescription("Perfis de volante por jogo")]
 [assembly: AssemblyCompany("SimRig Setups")]
-[assembly: AssemblyVersion("1.7.1.0")]
-[assembly: AssemblyFileVersion("1.7.1.0")]
+[assembly: AssemblyVersion("1.8.1.0")]
+[assembly: AssemblyFileVersion("1.8.1.0")]
 
 namespace SimRigSetups
 {
@@ -21,6 +21,8 @@ namespace SimRigSetups
     {
         // mais recente primeiro: { versão, data, itens separados por "|" }
         public static readonly string[][] Entries = {
+            new[] { "1.8.1", "20/12/2026", "AC EVO: o app agora usa a pasta onde o jogo grava os controles (Saved Games\\ACE) e ajusta sozinho quem já tinha o jogo|Salvar e atualizar setups ficou mais seguro: grava por cima, tenta de novo se o arquivo estiver em uso e confere o resultado|Carregar ou salvar só mostra ✔ quando o jogo e o setup ficam idênticos; setup vazio é avisado" },
+            new[] { "1.8.0", "19/12/2026", "Botões ⟳ Atualizar e 🗑 Excluir em cada cartão de setup|O setup em uso mostra “EM USO · ⟳ ATUALIZAR”: um clique grava os ajustes finos feitos no jogo|Novo botão “⟳ Atualizar setup em uso” no topo, com confirmação no painel" },
             new[] { "1.7.1", "12/12/2026", "Pronto para baixar do GitHub: os dados vão para Documentos\\SimRig Setups quando a pasta do app não permite gravação|Jogos padrão localizados em qualquer biblioteca Steam, com banners buscados automaticamente" },
             new[] { "1.7.0", "12/12/2026", "Configurações (botão ⚙ ao lado do idioma): escolha a cor de destaque dos botões, com 12 cores ou uma personalizada|Logos de marcas: Fanatec e Moza vêm do software do fabricante instalado no PC|Selos novos para Logitech, Simagic, Simucube, Asetek, Cammus, PXN, Conspit, Turtle Beach e Heusinkveld" },
             new[] { "1.6.0", "12/12/2026", "Novo nome: SimRig Setups|Novo ícone (volante com LEDs de rotação)" },

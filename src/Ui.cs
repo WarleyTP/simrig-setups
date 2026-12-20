@@ -15,7 +15,7 @@ namespace SimRigSetups
     static class Program
     {
         public const string AppName = "SimRig Setups";
-        public const string Version = "1.7.1";   // atualize junto com [assembly: AssemblyVersion] e o Changelog
+        public const string Version = "1.8.1";   // atualize junto com [assembly: AssemblyVersion] e o Changelog
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
         [STAThread]
@@ -201,16 +201,26 @@ namespace SimRigSetups
     class ProfileCard : Control
     {
         public ProfileMeta P; public bool Active; public bool ActiveModified; bool hover;
-        public Rectangle LoadBtn, CopyBtn, RenameBtn, TagBtn;
-        public event EventHandler LoadClicked, CopyClicked, RenameClicked, SaveChangesClicked;
+        public Rectangle LoadBtn, CopyBtn, RenameBtn, TagBtn, UpdBtn, DelBtn;
+        public event EventHandler LoadClicked, CopyClicked, RenameClicked, SaveChangesClicked, UpdateClicked, DeleteClicked;
+        public ToolTip Tip;
+        string lastTip;
         Point mouse = new Point(-1, -1);
+
+        bool OverButton(Point pt) { return CopyBtn.Contains(pt) || RenameBtn.Contains(pt) || LoadBtn.Contains(pt) || TagBtn.Contains(pt) || UpdBtn.Contains(pt) || DelBtn.Contains(pt); }
+
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            bool was = CopyBtn.Contains(mouse) || RenameBtn.Contains(mouse) || LoadBtn.Contains(mouse) || TagBtn.Contains(mouse);
+            bool was = OverButton(mouse);
             mouse = e.Location;
-            bool now = CopyBtn.Contains(mouse) || RenameBtn.Contains(mouse) || LoadBtn.Contains(mouse) || TagBtn.Contains(mouse);
-            if (was || now) Invalidate();
+            if (was || OverButton(mouse)) Invalidate();
+            // dica conforme o botão sob o mouse
+            string t = UpdBtn.Contains(mouse) ? L.T("tip_card_update", "Atualizar este setup com o que está no jogo agora (ajustes finos feitos no jogo)")
+                     : DelBtn.Contains(mouse) ? L.T("tip_card_delete", "Excluir este setup (vai para a Lixeira)")
+                     : TagBtn.Contains(mouse) ? L.T("tip_card_update", "Atualizar este setup com o que está no jogo agora (ajustes finos feitos no jogo)")
+                     : P.Name + (string.IsNullOrEmpty(P.Notes) ? "" : "\n" + P.Notes);
+            if (Tip != null && t != lastTip) { Tip.SetToolTip(this, t); lastTip = t; }
         }
         public ProfileCard(ProfileMeta p)
         {
@@ -226,17 +236,19 @@ namespace SimRigSetups
             if (LoadBtn.Contains(e.Location) && LoadClicked != null) LoadClicked(this, EventArgs.Empty);
             else if (CopyBtn.Contains(e.Location) && CopyClicked != null) CopyClicked(this, EventArgs.Empty);
             else if (RenameBtn.Contains(e.Location) && RenameClicked != null) RenameClicked(this, EventArgs.Empty);
-            else if (ActiveModified && TagBtn.Contains(e.Location) && SaveChangesClicked != null) SaveChangesClicked(this, EventArgs.Empty);
+            else if (UpdBtn.Contains(e.Location) && UpdateClicked != null) UpdateClicked(this, EventArgs.Empty);
+            else if (DelBtn.Contains(e.Location) && DeleteClicked != null) DeleteClicked(this, EventArgs.Empty);
+            else if (TagBtn.Contains(e.Location) && SaveChangesClicked != null) SaveChangesClicked(this, EventArgs.Empty);
         }
-        void SmallBtn(Graphics g, Rectangle rc, string text)
+        void SmallBtn(Graphics g, Rectangle rc, string text, Color? hoverColor = null, float fontSize = 8f)
         {
             bool h = rc.Contains(mouse);
             using (var p = Img.Rounded(rc, Theme.Px(8)))
             {
-                using (var b = new SolidBrush(h ? Color.FromArgb(62, 66, 80) : Color.FromArgb(48, 51, 61))) g.FillPath(b, p);
+                using (var b = new SolidBrush(h ? (hoverColor ?? Color.FromArgb(62, 66, 80)) : Color.FromArgb(48, 51, 61))) g.FillPath(b, p);
                 using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
             }
-            TextRenderer.DrawText(g, text, Theme.F(8, FontStyle.Bold), rc, Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, text, Theme.F(fontSize, FontStyle.Bold), rc, Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -253,8 +265,16 @@ namespace SimRigSetups
             var lr = new Rectangle(r.X + pad, r.Y + pad, logo, logo);
             GameTile.DrawFit(g, Img.Brand(P.Brand), lr);
 
+            // ícones no canto: atualizar com o jogo e excluir
+            int ib = Theme.Px(30), ih = Theme.Px(26);
+            DelBtn = new Rectangle(r.Right - pad - ib, r.Y + pad - Theme.Px(4), ib, ih);
+            UpdBtn = new Rectangle(DelBtn.X - Theme.Px(6) - ib, DelBtn.Y, ib, ih);
+            SmallBtn(g, UpdBtn, "⟳", Color.FromArgb(40, 90, 70), 12f);
+            SmallBtn(g, DelBtn, "🗑", Color.FromArgb(110, 35, 35), 10f);
+
             int tx = lr.Right + Theme.Px(12), tw = r.Right - tx - pad;
-            TextRenderer.DrawText(g, P.Name, Theme.F(10.5f, FontStyle.Bold), new Rectangle(tx, r.Y + pad - Theme.Px(2), tw, Theme.Px(40)), Theme.Text, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            int twTitle = UpdBtn.X - Theme.Px(6) - tx;
+            TextRenderer.DrawText(g, P.Name, Theme.F(10.5f, FontStyle.Bold), new Rectangle(tx, r.Y + pad - Theme.Px(2), twTitle, Theme.Px(40)), Theme.Text, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             string line = (P.Brand ?? "") + (string.IsNullOrEmpty(P.Base) ? "" : "  ·  " + P.Base);
             TextRenderer.DrawText(g, line, Theme.F(9), new Rectangle(tx, r.Y + pad + Theme.Px(42), tw, Theme.Px(18)), Theme.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             if (!string.IsNullOrEmpty(P.Rim))
@@ -270,12 +290,15 @@ namespace SimRigSetups
 
             if (Active)
             {
-                string tag = ActiveModified ? L.T("tag_modified", "ALTERADO · 💾 SALVAR") : L.T("tag_inuse", "EM USO");
+                // o selo do setup em uso também é um botão de atualizar
+                string tag = ActiveModified ? L.T("tag_modified", "ALTERADO · 💾 SALVAR") : L.T("tag_inuse_update", "EM USO · ⟳ ATUALIZAR");
                 var tf = Theme.F(7.5f, FontStyle.Bold);
                 var sz = TextRenderer.MeasureText(tag, tf);
                 var tr = new Rectangle(r.Right - pad - sz.Width - Theme.Px(14), r.Bottom - Theme.Px(68), sz.Width + Theme.Px(14), Theme.Px(20));
-                TagBtn = ActiveModified ? tr : Rectangle.Empty;
-                using (var p = Img.Rounded(tr, Theme.Px(10))) using (var b = new SolidBrush(ActiveModified ? (tr.Contains(mouse) ? Color.FromArgb(255, 200, 80) : Theme.Amber) : Theme.Green)) g.FillPath(b, p);
+                TagBtn = tr;
+                bool h = tr.Contains(mouse);
+                Color c = ActiveModified ? (h ? Color.FromArgb(255, 200, 80) : Theme.Amber) : (h ? Color.FromArgb(90, 225, 140) : Theme.Green);
+                using (var p = Img.Rounded(tr, Theme.Px(10))) using (var b = new SolidBrush(c)) g.FillPath(b, p);
                 TextRenderer.DrawText(g, tag, tf, tr, Color.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
 
@@ -291,7 +314,9 @@ namespace SimRigSetups
         FlowLayoutPanel gamesFlow, cardsFlow;
         PictureBox header; Label title, status, empty;
         ComboBox brandFilter;
-        Button bImport;
+        Button bImport, bUpdActive;
+        Action fitToolbar;
+        ProfileMeta activeShown;
         GameDef current;
         ToolTip tip = new ToolTip();
 
@@ -372,19 +397,40 @@ namespace SimRigSetups
             tip.SetToolTip(bFolder, L.T("tip_folder", "Abrir a pasta onde os setups deste jogo ficam guardados.")); tip.SetToolTip(bGame, L.T("tip_config", "Quais arquivos do jogo formam um setup, logo e nome do processo."));
             bImport = Theme.Btn(L.T("btn_import", "⇩  Importar do jogo")); bImport.Click += (s, e) => ImportExisting();
             tip.SetToolTip(bImport, L.T("tip_import", "Copia para o app os perfis que você já salvou no próprio jogo / Content Manager.\nPode clicar de novo depois: só os novos são importados."));
-            tb.Controls.AddRange(new Control[] { bSave, bImport, bBackup, bGame, bFolder });
-            // idiomas com textos longos: diminui a fonte dos botões até caberem na largura disponível
-            tb.Resize += (s, e) =>
+            bUpdActive = Theme.Btn(L.T("btn_update_active", "⟳  Atualizar setup em uso"));
+            bUpdActive.Click += (s, e) =>
             {
+                if (activeShown == null) { MessageBox.Show(this, L.T("msg_no_active", "Nenhum setup está em uso neste jogo no momento. Carregue ou salve um setup primeiro."), Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+                OverwriteFromGame(activeShown);
+            };
+            tip.SetToolTip(bUpdActive, L.T("tip_update_active", "Grava no setup em uso os ajustes que você fez no jogo (feche o jogo antes)."));
+            tb.Controls.AddRange(new Control[] { bSave, bUpdActive, bImport, bBackup, bGame, bFolder });
+            // idiomas com textos longos: diminui a fonte dos botões até caberem na largura disponível
+            fitToolbar = () =>
+            {
+                if (tb.ClientSize.Width <= 0) return;
                 float size = 9.5f;
+                foreach (Control c in tb.Controls) { var b = c as Button; if (b != null) b.AutoSizeMode = AutoSizeMode.GrowAndShrink; c.Font = Theme.F(size, c == bSave ? FontStyle.Bold : FontStyle.Regular); }
                 while (true)
                 {
                     int need = 0;
                     foreach (Control c in tb.Controls) if (c.Visible) need += c.PreferredSize.Width + c.Margin.Horizontal;
-                    if (need <= tb.ClientSize.Width || size <= 7.5f) break;
+                    if (need <= tb.ClientSize.Width || size <= 7f) break;
                     size -= 0.5f;
                     foreach (Control c in tb.Controls) c.Font = Theme.F(size, c == bSave ? FontStyle.Bold : FontStyle.Regular);
                 }
+            };
+            tb.Resize += (s, e) => fitToolbar();
+            Shown += (s, e) => fitToolbar();
+            Shown += (s, e) =>
+            {
+                foreach (var fx in Store.PathFixes)
+                {
+                    var parts = fx.Split('|');
+                    MessageBox.Show(this, L.F("msg_path_fixed", "{0} passou a gravar os controles em outra pasta (atualização do jogo).\n\nO app foi ajustado para:\n{1}\n\nSe algum setup aparecer como ALTERADO, abra o jogo, confira os controles, feche e clique em SALVAR no cartão.", parts[0], parts[1]),
+                        L.T("cap_attention", "Atenção"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                Store.PathFixes.Clear();
             };
             info.Controls.Add(tb); info.Controls.Add(status); info.Controls.Add(title);
             top.Controls.Add(info); top.Controls.Add(header);
@@ -442,6 +488,7 @@ namespace SimRigSetups
             title.Text = g.Name;
             header.Image = Img.Logo(g.Header) ?? Img.Logo(g.Logo);
             bImport.Visible = !string.IsNullOrEmpty(g.ImportDir);
+            if (fitToolbar != null) fitToolbar();
             RefreshBrandFilter();
             RefreshCards();
         }
@@ -496,13 +543,19 @@ namespace SimRigSetups
                     modified = cmChanged;
                 }
             }
+            // setup "em uso" mostrado no painel (usado pelo botão "Atualizar setup em uso")
+            activeShown = activeSet.Count == 1 ? activeSet.First() : appActive;
+            if (bUpdActive != null) bUpdActive.Enabled = activeShown != null;
             foreach (var p in list)
             {
                 var card = new ProfileCard(p);
                 card.Active = activeSet.Contains(p);
                 card.ActiveModified = card.Active && modified;
                 var pp = p;
+                card.Tip = tip;
                 card.SaveChangesClicked += (s, e) => OverwriteFromGame(pp);
+                card.UpdateClicked += (s, e) => OverwriteFromGame(pp);
+                card.DeleteClicked += (s, e) => DeleteProfile(pp);
                 card.LoadClicked += (s, e) => LoadProfile(pp);
                 card.CopyClicked += (s, e) => DuplicateProfile(pp);
                 card.RenameClicked += (s, e) => EditProfile(pp);
@@ -561,10 +614,16 @@ namespace SimRigSetups
         void LoadProfile(ProfileMeta p)
         {
             if (current == null || !EnsureClosed(L.T("act_load", "carregar um setup"))) return;
+            if (Store.StoredCount(current, p) == 0)
+            {
+                Err(L.F("err_empty_profile", "O setup “{0}” está vazio: não há arquivos de controle guardados nele.\n\nAjuste os controles no jogo, feche o jogo e clique em ⟳ (ou SALVAR) neste cartão para guardá-los.", p.Name));
+                return;
+            }
             try
             {
                 int n = Store.LoadProfile(current, p);
                 RefreshCards();
+                if (!Store.GameMatches(current, p)) { Err(L.F("err_verify", "Não foi possível confirmar a gravação de “{0}”.\n\nFeche o jogo e programas que usem a pasta (OneDrive, antivírus) e tente de novo.", p.Name)); return; }
                 status.ForeColor = Theme.Green;
                 status.Text = L.F("st_loaded", "✔ “{0}” carregado ({1} arquivo(s)). Backup do anterior guardado. Pode abrir o jogo.", p.Name, n);
             }
@@ -617,7 +676,13 @@ namespace SimRigSetups
             if (MessageBox.Show(this, L.F("msg_overwrite", "Salvar em “{0}” o setup que está no jogo agora (com os ajustes que você fez)?", p.Name), L.T("cap_save_changes", "Salvar ajustes"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             if (Store.RunningProcesses(current).Count > 0 &&
                 MessageBox.Show(this, L.T("msg_running_continue", "O jogo está aberto e pode não ter gravado as últimas alterações. Continuar?"), L.T("cap_running", "Jogo em execução"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            try { Store.UpdateProfileFromGame(current, p); RefreshCards(); }
+            try
+            {
+                Store.UpdateProfileFromGame(current, p); RefreshCards();
+                if (!Store.GameMatches(current, p)) { Err(L.F("err_verify", "Não foi possível confirmar a gravação de “{0}”.\n\nFeche o jogo e programas que usem a pasta (OneDrive, antivírus) e tente de novo.", p.Name)); return; }
+                status.ForeColor = Theme.Green;
+                status.Text = L.F("st_updated", "✔ “{0}” atualizado com o setup atual do jogo e pronto no painel.", p.Name);
+            }
             catch (Exception ex) { Err(ex.Message); }
         }
 
