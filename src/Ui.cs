@@ -15,7 +15,7 @@ namespace SimRigSetups
     static class Program
     {
         public const string AppName = "SimRig Setups";
-        public const string Version = "1.8.1";   // atualize junto com [assembly: AssemblyVersion] e o Changelog
+        public const string Version = "1.9.0";   // atualize junto com [assembly: AssemblyVersion] e o Changelog
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
         [STAThread]
@@ -204,6 +204,8 @@ namespace SimRigSetups
         public Rectangle LoadBtn, CopyBtn, RenameBtn, TagBtn, UpdBtn, DelBtn;
         public event EventHandler LoadClicked, CopyClicked, RenameClicked, SaveChangesClicked, UpdateClicked, DeleteClicked;
         public ToolTip Tip;
+        public string Cars, CarsTip;      // carros que usam este setup no Content Manager
+        public bool CmChanged;            // o preset mudou no Content Manager
         string lastTip;
         Point mouse = new Point(-1, -1);
 
@@ -219,7 +221,7 @@ namespace SimRigSetups
             string t = UpdBtn.Contains(mouse) ? L.T("tip_card_update", "Atualizar este setup com o que está no jogo agora (ajustes finos feitos no jogo)")
                      : DelBtn.Contains(mouse) ? L.T("tip_card_delete", "Excluir este setup (vai para a Lixeira)")
                      : TagBtn.Contains(mouse) ? L.T("tip_card_update", "Atualizar este setup com o que está no jogo agora (ajustes finos feitos no jogo)")
-                     : P.Name + (string.IsNullOrEmpty(P.Notes) ? "" : "\n" + P.Notes);
+                     : P.Name + (string.IsNullOrEmpty(P.Notes) ? "" : "\n" + P.Notes) + (string.IsNullOrEmpty(CarsTip) ? "" : "\n\n" + CarsTip);
             if (Tip != null && t != lastTip) { Tip.SetToolTip(this, t); lastTip = t; }
         }
         public ProfileCard(ProfileMeta p)
@@ -277,8 +279,10 @@ namespace SimRigSetups
             TextRenderer.DrawText(g, P.Name, Theme.F(10.5f, FontStyle.Bold), new Rectangle(tx, r.Y + pad - Theme.Px(2), twTitle, Theme.Px(40)), Theme.Text, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             string line = (P.Brand ?? "") + (string.IsNullOrEmpty(P.Base) ? "" : "  ·  " + P.Base);
             TextRenderer.DrawText(g, line, Theme.F(9), new Rectangle(tx, r.Y + pad + Theme.Px(42), tw, Theme.Px(18)), Theme.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            if (!string.IsNullOrEmpty(P.Rim))
-                TextRenderer.DrawText(g, L.T("rim_prefix", "Aro:").TrimEnd() + " " + P.Rim, Theme.F(9), new Rectangle(tx, r.Y + pad + Theme.Px(60), tw, Theme.Px(18)), Theme.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            string rimLine = (string.IsNullOrEmpty(P.Rim) ? "" : L.T("rim_prefix", "Aro:").TrimEnd() + " " + P.Rim)
+                + (string.IsNullOrEmpty(Cars) ? "" : (string.IsNullOrEmpty(P.Rim) ? "" : "  ·  ") + Cars);
+            if (rimLine.Length > 0)
+                TextRenderer.DrawText(g, rimLine, Theme.F(9), new Rectangle(tx, r.Y + pad + Theme.Px(60), tw, Theme.Px(18)), Theme.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
             string used = P.LastLoaded > DateTime.MinValue.AddYears(1) ? L.T("last_used", "Último uso:").TrimEnd() + " " + P.LastLoaded.ToString("g", L.Culture) : L.T("never_loaded", "Nunca carregado");
             TextRenderer.DrawText(g, used, Theme.F(8), new Rectangle(tx, r.Y + pad + Theme.Px(80), Theme.Px(170), Theme.Px(18)), Theme.Muted, TextFormatFlags.NoPrefix);
@@ -288,16 +292,16 @@ namespace SimRigSetups
             SmallBtn(g, CopyBtn, L.T("card_copy", "⧉ COPIAR"));
             SmallBtn(g, RenameBtn, L.T("card_rename", "✎ RENOMEAR"));
 
-            if (Active)
+            if (Active || CmChanged)
             {
                 // o selo do setup em uso também é um botão de atualizar
-                string tag = ActiveModified ? L.T("tag_modified", "ALTERADO · 💾 SALVAR") : L.T("tag_inuse_update", "EM USO · ⟳ ATUALIZAR");
+                string tag = CmChanged ? L.T("tag_cm_changed", "MUDOU NO CM · ⟳") : ActiveModified ? L.T("tag_modified", "ALTERADO · 💾 SALVAR") : L.T("tag_inuse_update", "EM USO · ⟳ ATUALIZAR");
                 var tf = Theme.F(7.5f, FontStyle.Bold);
                 var sz = TextRenderer.MeasureText(tag, tf);
                 var tr = new Rectangle(r.Right - pad - sz.Width - Theme.Px(14), r.Bottom - Theme.Px(68), sz.Width + Theme.Px(14), Theme.Px(20));
                 TagBtn = tr;
                 bool h = tr.Contains(mouse);
-                Color c = ActiveModified ? (h ? Color.FromArgb(255, 200, 80) : Theme.Amber) : (h ? Color.FromArgb(90, 225, 140) : Theme.Green);
+                Color c = ActiveModified || CmChanged ? (h ? Color.FromArgb(255, 200, 80) : Theme.Amber) : (h ? Color.FromArgb(90, 225, 140) : Theme.Green);
                 using (var p = Img.Rounded(tr, Theme.Px(10))) using (var b = new SolidBrush(c)) g.FillPath(b, p);
                 TextRenderer.DrawText(g, tag, tf, tr, Color.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
@@ -316,6 +320,7 @@ namespace SimRigSetups
         ComboBox brandFilter;
         Button bImport, bUpdActive;
         Action fitToolbar;
+        string cmStamp, cmNote, scrollGame, scrollActive;   // Content Manager (só leitura)
         ProfileMeta activeShown;
         GameDef current;
         ToolTip tip = new ToolTip();
@@ -451,7 +456,12 @@ namespace SimRigSetups
             Controls.Add(right); Controls.Add(left);
 
             var timer = new Timer { Interval = 3000 };
-            timer.Tick += (s, e) => UpdateStatus();
+            timer.Tick += (s, e) =>
+            {
+                // mudou algo no Content Manager: o painel acompanha sozinho
+                if (current != null && CanFocus && MouseButtons == MouseButtons.None && Cm.Applies(current) && Cm.Stamp(current) != cmStamp) RefreshCards();
+                else UpdateStatus();
+            };
             timer.Start();
             Activated += (s, e) => { if (current != null) RefreshCards(); };
 
@@ -523,7 +533,25 @@ namespace SimRigSetups
             var appActive = all.FirstOrDefault(p => string.Equals(Path.GetFileName(p.Folder), activeFolder, StringComparison.OrdinalIgnoreCase));
             var matches = all.Where(p => curSig != null && sigs[p] == curSig).ToList();
             var activeSet = new HashSet<ProfileMeta>(); bool modified = false;
-            if (matches.Count > 0)
+            // Assetto Corsa: o preset que o Content Manager vai usar no carro selecionado vale mais que o controls.ini
+            var cm = Cm.Read(current); cmStamp = Cm.Stamp(current); cmNote = null;
+            var links = new Dictionary<ProfileMeta, string>();
+            if (cm != null)
+                foreach (var p in all)
+                {
+                    string pr = Cm.PresetPath(current, p); if (pr == null) continue;
+                    links[p] = pr;
+                    DateTime used;
+                    if (cm.LastUsed.TryGetValue(pr, out used) && used > p.LastLoaded.AddMinutes(1)) { p.LastLoaded = used; try { Store.SaveMeta(p); } catch { } }
+                }
+            if (cm != null && cm.CarPreset != null)
+            {
+                foreach (var kv in links) if (string.Equals(kv.Value, cm.CarPreset, StringComparison.OrdinalIgnoreCase)) activeSet.Add(kv.Key);
+                string pn = Path.GetFileNameWithoutExtension(cm.CarPreset);
+                cmNote = activeSet.Count > 0 ? L.F("st_cm_car", "Content Manager: {0} usa “{1}”", Cm.CarName(cm.CarId), activeSet.First().Name)
+                    : L.F("st_cm_missing", "Content Manager: {0} usa “{1}”, que ainda não está no app (clique em “Importar do jogo”)", Cm.CarName(cm.CarId), pn);
+            }
+            else if (matches.Count > 0)
             {
                 // arquivos idênticos (ex.: cópia recém-criada): prefere o último carregado pelo app
                 if (appActive != null && matches.Contains(appActive)) activeSet.Add(appActive);
@@ -544,7 +572,8 @@ namespace SimRigSetups
                 }
             }
             // setup "em uso" mostrado no painel (usado pelo botão "Atualizar setup em uso")
-            activeShown = activeSet.Count == 1 ? activeSet.First() : appActive;
+            activeShown = activeSet.Count == 1 ? activeSet.First() : cmNote != null ? null : appActive;
+            var scroll = cardsFlow.AutoScrollPosition;
             if (bUpdActive != null) bUpdActive.Enabled = activeShown != null;
             foreach (var p in list)
             {
@@ -553,6 +582,18 @@ namespace SimRigSetups
                 card.ActiveModified = card.Active && modified;
                 var pp = p;
                 card.Tip = tip;
+                string link; List<string> cars;
+                if (links.TryGetValue(p, out link))
+                {
+                    card.CmChanged = Cm.ChangedInCm(current, p);
+                    if (cm.CarsByPreset.TryGetValue(link, out cars))
+                    {
+                        card.Cars = card.Active && cm.CarPreset != null ? Cm.CarName(cm.CarId) : L.F("cm_cars", "carros no CM: {0}", cars.Count);
+                        card.CarsTip = L.T("cm_cars_tip", "Carros que usam este setup no Content Manager:") + "\n• "
+                            + string.Join("\n• ", cars.Take(12).Select(Cm.CarName).OrderBy(x => x)) + (cars.Count > 12 ? "\n… +" + (cars.Count - 12) : "");
+                    }
+                    if (card.Active && card.CmChanged) card.ActiveModified = true;
+                }
                 card.SaveChangesClicked += (s, e) => OverwriteFromGame(pp);
                 card.UpdateClicked += (s, e) => OverwriteFromGame(pp);
                 card.DeleteClicked += (s, e) => DeleteProfile(pp);
@@ -565,6 +606,16 @@ namespace SimRigSetups
             }
             if (list.Count == 0) cardsFlow.Controls.Add(empty);
             cardsFlow.ResumeLayout();
+            if (scrollGame == current.Id) cardsFlow.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
+            scrollGame = current.Id;
+            // o setup em uso mudou (ex.: outro carro no Content Manager): mostra o cartão dele
+            string act = current.Id + "|" + (activeShown == null ? "" : activeShown.Folder);
+            if (act != scrollActive)
+            {
+                scrollActive = act;
+                var ac = cardsFlow.Controls.OfType<ProfileCard>().FirstOrDefault(c => c.Active);
+                if (ac != null) cardsFlow.ScrollControlIntoView(ac);
+            }
             foreach (GameTile t in gamesFlow.Controls) t.Invalidate();
             UpdateStatus();
         }
@@ -598,7 +649,7 @@ namespace SimRigSetups
             string act = Store.ActiveFolderName(current);
             var activeP = act == null ? null : Store.Profiles(current).FirstOrDefault(p => string.Equals(Path.GetFileName(p.Folder), act, StringComparison.OrdinalIgnoreCase));
             status.ForeColor = Theme.Muted;
-            status.Text = (activeP != null ? L.F("st_last", "Último setup aplicado/salvo: {0}", activeP.Name) : L.T("st_none", "Nenhum setup aplicado por este app ainda."))
+            status.Text = (cmNote != null ? cmNote : activeP != null ? L.F("st_last", "Último setup aplicado/salvo: {0}", activeP.Name) : L.T("st_none", "Nenhum setup aplicado por este app ainda."))
                 + "   ·   " + (missing > 0 ? L.F("st_missing", "{0} arquivo(s) de controle ainda não existem (rode o jogo uma vez).", missing) : L.T("st_ready", "Jogo fechado, pronto para carregar."));
         }
 
@@ -626,6 +677,10 @@ namespace SimRigSetups
                 if (!Store.GameMatches(current, p)) { Err(L.F("err_verify", "Não foi possível confirmar a gravação de “{0}”.\n\nFeche o jogo e programas que usem a pasta (OneDrive, antivírus) e tente de novo.", p.Name)); return; }
                 status.ForeColor = Theme.Green;
                 status.Text = L.F("st_loaded", "✔ “{0}” carregado ({1} arquivo(s)). Backup do anterior guardado. Pode abrir o jogo.", p.Name, n);
+                var cm = Cm.Read(current);
+                if (cm != null && cm.CarPreset != null && !string.Equals(cm.CarPreset, Cm.PresetPath(current, p), StringComparison.OrdinalIgnoreCase))
+                    MessageBox.Show(this, L.F("msg_cm_override", "“{0}” foi carregado no jogo e vale para os carros sem controle específico.\n\nMas no Content Manager o carro {1} está com “{2}” fixo, e é esse que será usado com ele. Para trocar, escolha outro em “Controles específicos do carro” no Content Manager.", p.Name, Cm.CarName(cm.CarId), Path.GetFileNameWithoutExtension(cm.CarPreset)),
+                        L.T("cap_attention", "Atenção"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (UnauthorizedAccessException ex) { Err(L.T("err_perm", "Sem permissão para gravar nos arquivos do jogo.") + "\n\n" + ex.Message); }
             catch (Exception ex) { Err(ex.Message); }
@@ -673,6 +728,21 @@ namespace SimRigSetups
 
         void OverwriteFromGame(ProfileMeta p)
         {
+            string preset = null;
+            try { preset = Cm.UpdateSource(current, p); } catch { }
+            if (preset != null)
+            {
+                if (MessageBox.Show(this, L.F("msg_update_cm", "Atualizar “{0}” com a versão salva no Content Manager?\n\nO Content Manager não é alterado.", p.Name), L.T("cap_save_changes", "Salvar ajustes"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                try
+                {
+                    bool ok = Store.UpdateProfileFromPreset(current, p, preset); RefreshCards();
+                    if (!ok) { Err(L.F("err_verify", "Não foi possível confirmar a gravação de “{0}”.\n\nFeche o jogo e programas que usem a pasta (OneDrive, antivírus) e tente de novo.", p.Name)); return; }
+                    status.ForeColor = Theme.Green;
+                    status.Text = L.F("st_updated", "✔ “{0}” atualizado com o setup atual do jogo e pronto no painel.", p.Name);
+                }
+                catch (Exception ex) { Err(ex.Message); }
+                return;
+            }
             if (MessageBox.Show(this, L.F("msg_overwrite", "Salvar em “{0}” o setup que está no jogo agora (com os ajustes que você fez)?", p.Name), L.T("cap_save_changes", "Salvar ajustes"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             if (Store.RunningProcesses(current).Count > 0 &&
                 MessageBox.Show(this, L.T("msg_running_continue", "O jogo está aberto e pode não ter gravado as últimas alterações. Continuar?"), L.T("cap_running", "Jogo em execução"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;

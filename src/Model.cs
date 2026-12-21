@@ -375,7 +375,7 @@ namespace SimRigSetups
         }
 
         // lê mesmo que o jogo, o OneDrive ou o antivírus esteja com o arquivo aberto
-        static byte[] ReadShared(string path)
+        public static byte[] ReadShared(string path)
         {
             for (int a = 0; ; a++)
             {
@@ -457,6 +457,15 @@ namespace SimRigSetups
             return meta;
         }
 
+        // traz para o app a versão do preset salva no Content Manager (o preset só é lido); devolve se conferiu
+        public static bool UpdateProfileFromPreset(GameDef g, ProfileMeta p, string preset)
+        {
+            string dst = Path.Combine(p.Folder, FilesSub, StoredName(g, 0));
+            WriteVerified(dst, ReadShared(preset));
+            p.Updated = DateTime.Now; SaveMeta(p);
+            return Cm.Same(preset, dst);
+        }
+
         public static List<string> UpdateProfileFromGame(GameDef g, ProfileMeta p)
         {
             string fd = Path.Combine(p.Folder, FilesSub);
@@ -528,8 +537,11 @@ namespace SimRigSetups
         // ---------- comparação: o que está no jogo agora é igual a qual perfil? ----------
         static string HashFile(string path)
         {
+            byte[] data = ReadShared(path);
+            // Assetto Corsa: o Content Manager reescreve comentários e formato dos números; isso não é alteração
+            if (Path.GetFileName(path).Equals("controls.ini", StringComparison.OrdinalIgnoreCase)) data = Encoding.UTF8.GetBytes(Cm.Normalize(data));
             using (var sha = SHA1.Create())
-                return BitConverter.ToString(sha.ComputeHash(ReadShared(path)));
+                return BitConverter.ToString(sha.ComputeHash(data));
         }
         public static string CurrentSignature(GameDef g)
         {
