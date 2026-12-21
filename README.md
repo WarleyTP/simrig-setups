@@ -25,7 +25,10 @@
 - **Copiar e renomear** setups para criar variações a partir de um existente; o selo **ALTERADO · SALVAR** aparece quando o jogo tem ajustes ainda não salvos.
 - **Adicionar jogo** procura os jogos numa pasta ou partição e preenche tudo sozinho (nome, banner, processo e arquivos de controle).
 - **Importa** os perfis que você já tem no **Content Manager** (Assetto Corsa) e no **ACC**.
+- **Acompanha o Content Manager** (Assetto Corsa, somente leitura): mostra em uso o setup do carro selecionado lá, quantos carros usam cada volante e avisa quando um preset mudou (**MUDOU NO CM · ⟳**). O Content Manager nunca é alterado.
 - **10 idiomas**, **cor de destaque** configurável e logos das marcas (Thrustmaster, Moza, Fanatec, Logitech, Simagic, Simucube, Asetek, Cammus, PXN, Conspit, Turtle Beach, Heusinkveld…).
+
+![Content Manager](docs/content-manager.png)
 
 ### Jogos com configuração automática
 
@@ -96,6 +99,7 @@ Use por sua conta e risco: o app sempre faz backup antes de trocar arquivos, mas
 - **Copy and rename** setups; the **CHANGED · SAVE** badge appears when the game has unsaved adjustments.
 - **Add game** scans a folder or drive and fills everything in (name, banner, process, control files).
 - **Imports** your existing **Content Manager** (Assetto Corsa) and **ACC** profiles.
+- **Follows Content Manager** (Assetto Corsa, read-only): shows the setup of the car selected there as in use, how many cars use each wheel, and flags presets that changed (**CHANGED IN CM · ⟳**). Content Manager is never modified.
 - **10 languages**, configurable **accent color**, brand logos for the main sim racing manufacturers.
 
 **Automatic setup:** Le Mans Ultimate, Assetto Corsa EVO, Assetto Corsa Competizione, Assetto Corsa, KartKraft, F1 2020–F1 25 and iRacing. Other games can be added manually with suggested files.
